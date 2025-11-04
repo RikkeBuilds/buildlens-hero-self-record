@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BuildLens — Self-Recording Version</title>
+  <style>
+    :root {
+      --bg: #FAF8F5;
+      --black: #292929;
+      --beige: #9E8F87;
+      --blue: #77A5B8;
+      --texture-opacity: 0.15;
+    }
+    html, body { height: 100%; margin: 0; }
+    body {
+      position: relative;
+      background: var(--bg);
+      color: var(--beige);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+    
+    /* Heavy textured card effect */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      opacity: var(--texture-opacity);
+      background: 
+        repeating-linear-gradient(
+          90deg,
+          transparent,
+          transparent 2px,
+          rgba(158, 143, 135, 0.3) 2px,
+          rgba(158, 143, 135, 0.3) 3px
+        ),
+        repeating-linear-gradient(
+          0deg,
+          transparent,
+          transparent 2px,
+          rgba(142, 127, 119, 0.3) 2px,
+          rgba(142, 127, 119, 0.3) 3px
+        ),
+        repeating-linear-gradient(
+          45deg,
+          transparent,
+          transparent 5px,
+          rgba(168, 153, 145, 0.2) 5px,
+          rgba(168, 153, 145, 0.2) 7px
+        ),
+        repeating-linear-gradient(
+          -45deg,
+          transparent,
+          transparent 5px,
+          rgba(148, 133, 125, 0.2) 5px,
+          rgba(148, 133, 125, 0.2) 7px
+        ),
+        radial-gradient(
+          ellipse at 20% 30%,
+          rgba(168, 153, 145, 0.25) 0%,
+          transparent 40%
+        ),
+        radial-gradient(
+          ellipse at 80% 70%,
+          rgba(158, 143, 135, 0.2) 0%,
+          transparent 45%
+        ),
+        radial-gradient(
+          ellipse at 60% 20%,
+          rgba(142, 127, 119, 0.15) 0%,
+          transparent 50%
+        ),
+        linear-gradient(
+          135deg,
+          rgba(168, 153, 145, 0.1) 0%,
+          rgba(158, 143, 135, 0.05) 50%,
+          rgba(148, 133, 125, 0.1) 100%
+        );
+      pointer-events: none;
+      mix-blend-mode: multiply;
+    }
+    
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      opacity: 0.04;
+      background-image: 
+        repeating-conic-gradient(
+          from 0deg at 50% 50%,
+          rgba(142, 127, 119, 0) 0deg,
+          rgba(142, 127, 119, 0.3) 1deg,
+          rgba(142, 127, 119, 0) 2deg
+        );
+      pointer-events: none;
+    }
+    
+    .stage {
+      position: fixed; 
+      inset: 0; 
+      overflow: auto; 
+      padding: 10vh 8vw;
+      line-height: 1.6; 
+      font-size: clamp(14px, 1.9vw, 18px);
+      white-space: pre-wrap; 
+      word-break: break-word; 
+      tab-size: 2;
+      z-index: 1;
+    }
+    
+    .cursor { display: inline-block; width: .55ch; background: currentColor; opacity: .85; vertical-align: baseline; }
+    .blink { animation: blink 1.1s step-end infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    .fade-out { animation: fadeOut 2.4s ease-in forwards; }
+    @keyframes fadeOut { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+    .pulse {
+      color: var(--blue);
+      animation: pulseBlue 2.5s ease-in-out infinite;
+    }
+    @keyframes pulseBlue {
+      0%, 100% { opacity: 1; text-shadow: 0 0 0px var(--blue); }
+      50% { opacity: 0.75; text-shadow: 0 0 6px var(--blue); }
+    }
+    
+    .warning { color: var(--black); font-weight: bold; }
+    .success { color: var(--blue); }
+    
+    #recordPanel {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 9999;
+      background: white;
+      padding: 15px;
+      border-radius: 8px;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+      font-family: system-ui;
+    }
+    
+    #recordBtn {
+      padding: 10px 20px;
+      background: var(--blue);
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    
+    #recordBtn:hover {
+      opacity: 0.9;
+    }
+    
+    #status {
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--beige);
+    }
+  </style>
+</head>
+<body class="texture-medium">
+  <div id="stage" class="stage">
+    <pre id="output"></pre><span id="cursor" class="cursor blink"> </span>
+  </div>
+
+  <div id="recordPanel">
+    <button id="recordBtn">Record 20 Seconds</button>
+    <div id="status"></div>
+  </div>
+
+  <script>
+    const SAMPLE_CODE = `// BuildLens: The truth about your renovation costs
+// ------------------------------------------------------------
+// Upload plans → Extract measurements → Apply real rates → Reality check
+
+import { buildlens } from '@buildlens/analysis'
+
+const project = buildlens.analyze({
+  plans: 'architect_drawings.pdf',
+  location: 'Greenwich, London',
+  spec_level: 'high-end',
+  plot: { existing_footprint: 145, proposed_footprint: 285 }
+})
+
+// Parsing architectural plans...
+// Extracting room dimensions...
+// Applying 2025 London rates...
+
+const foundations = project.calculate({
+  depth: 1.2, // meters (clay soil)
+  linear_meters: 68,
+  rate_per_meter: 425
+})
+// → Foundations: £28,900
+
+const structure = project.calculate({
+  walls_m2: 312,
+  steels: { rsj_4m: 3, box_frame: 2 },
+  rate_per_m2: 315
+})
+// → Structure & Envelope: £156,000
+
+const internals = project.calculate({
+  plasterboard_m2: 485,
+  doors: { fire_rated: 3, pocket: 2, standard: 8 },
+  stairs: 'european_oak_glass',
+  bathrooms: { ensuite: 2, family: 1, wc: 1 }
+})
+// → Internal Finishes: £94,500
+
+project.validate_budget({
+  client_budget: 450000,
+  architect_estimate: 350000,
+  buildlens_reality: 586000
+})
+// ⚠ WARNING: Budget shortfall detected: £136,000
+// ⚠ Architect estimate understated by 67%
+
+// Generating alternative approach...
+const alternative = project.optimize({
+  target: 450000,
+  priorities: ['bedrooms', 'bathrooms'],
+  compromise: ['ceiling_heights', 'premium_finishes']
+})
+// ✓ Alternative found: 4 bed, 3 bath achievable at £445,000
+// ✓ Report generated: BuildLens_Crooms_Hill_Greenwich.pdf
+
+// BuildLens - Cost - Clarity - Confidence
+
+// BuildLens: Built on Experience - Powered by AI`;
+
+    const output = document.getElementById('output');
+    const cursor = document.getElementById('cursor');
+
+    let timer = null, idx = 0, playing = false;
+
+    function typeOnce(text, onDone) {
+      if (playing) return; playing = true;
+      const speedFactor = 1000 / 60;
+      const step = () => {
+        if (idx >= text.length) {
+          playing = false; timer = null;
+          highlightTagline();
+          onDone && onDone();
+          return;
+        }
+        const ch = text[idx++];
+        output.innerHTML = text.slice(0, idx)
+          .replace(/(BuildLens - Cost - Clarity - Confidence)/gi, '<span style="color: var(--black)">$1</span>')
+          .replace(/(BuildLens: Built on Experience - Powered by AI)/gi, '<span class="pulse" style="text-decoration: underline;">$1</span>')
+          .replace(/(buildlens[^\s]*)/gi, '<span class="pulse">$1</span>')
+          .replace(/(⚠ WARNING:[^\n]*)/g, '<span class="warning">$1</span>')
+          .replace(/(✓[^\n]*)/g, '<span class="success">$1</span>')
+          .replace(/(£[\d,]+)/g, '<strong>$1</strong>');
+        document.getElementById('stage').scrollTop = document.getElementById('stage').scrollHeight;
+        const delay = (ch === '\n' ? 12 : 1) * speedFactor;
+        timer = setTimeout(step, delay);
+      };
+      step();
+    }
+
+    function highlightTagline() {
+      const taglines = output.querySelectorAll('span[style*="var(--black)"], span[style*="text-decoration: underline"]');
+      taglines.forEach(tagline => {
+        setTimeout(() => tagline.classList.add('fade-out'), 2800);
+      });
+    }
+
+    function reset() {
+      if (timer) clearTimeout(timer);
+      idx = 0; output.innerHTML = ''; playing = false;
+      output.classList.remove('fade-out');
+    }
+
+    function loop() {
+      const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (prefersReduced) {
+        output.textContent = SAMPLE_CODE; cursor.style.display = 'none'; return;
+      }
+      reset();
+      typeOnce(SAMPLE_CODE, () => setTimeout(loop, 4600));
+    }
+
+    loop();
+
+    // Self-recording functionality
+    const recordBtn = document.getElementById('recordBtn');
+    const status = document.getElementById('status');
+    let mediaRecorder;
+    let recordedChunks = [];
+
+    recordBtn.addEventListener('click', async () => {
+      try {
+        status.textContent = 'Select this tab when prompted...';
+        
+        // Request screen capture
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { 
+            width: 1920,
+            height: 1080,
+            frameRate: 30
+          },
+          audio: false
+        });
+
+        // Hide the recording panel once recording starts
+        document.getElementById('recordPanel').style.display = 'none';
+        
+        recordedChunks = [];
+        mediaRecorder = new MediaRecorder(stream, {
+          mimeType: 'video/webm;codecs=vp8',
+          videoBitsPerSecond: 5000000
+        });
+
+        mediaRecorder.ondataavailable = (event) => {
+          if (event.data.size > 0) {
+            recordedChunks.push(event.data);
+          }
+        };
+
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(recordedChunks, { type: 'video/webm' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'buildlens-hero.webm';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          
+          // Show panel again
+          document.getElementById('recordPanel').style.display = 'block';
+          status.textContent = 'Recording saved! Convert to MP4 if needed.';
+          
+          // Stop all tracks
+          stream.getTracks().forEach(track => track.stop());
+        };
+
+        mediaRecorder.start();
+        
+        // Auto-stop after 20 seconds
+        setTimeout(() => {
+          if (mediaRecorder && mediaRecorder.state === 'recording') {
+            mediaRecorder.stop();
+          }
+        }, 20000);
+
+      } catch (err) {
+        console.error('Error:', err);
+        status.textContent = 'Error: Make sure to select the current tab';
+        document.getElementById('recordPanel').style.display = 'block';
+      }
+    });
+  </script>
+</body>
+</html>
